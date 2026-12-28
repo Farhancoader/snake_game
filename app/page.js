@@ -7,6 +7,7 @@ const SIZE = 480;
 const CELL = SIZE / GRID;
 const BEST_KEY = "viper-best";
 const SOUND_KEY = "viper-sound";
+const NAME_KEY = "viper-name";
 const MAX_SPIKES = 8;
 
 function loadBest() {
@@ -15,6 +16,8 @@ function loadBest() {
 function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
 function loadSound() { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; } }
 function saveSound(v) { try { localStorage.setItem(SOUND_KEY, v ? "on" : "off"); } catch {} }
+function loadName() { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; } }
+function saveName(v) { try { localStorage.setItem(NAME_KEY, v); } catch {} }
 
 const DIRS = {
   ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
@@ -43,6 +46,11 @@ export default function Home() {
   const [paused, setPaused] = useState(false);
   const [running, setRunning] = useState(false);
   const [scorePop, setScorePop] = useState(false);
+  const [playerName, setPlayerName] = useState("");
+  const [board, setBoard] = useState({ scores: [], total: 0, error: null, loading: true });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitMsg, setSubmitMsg] = useState("");
 
   // init once
   useEffect(() => {
@@ -50,7 +58,9 @@ export default function Home() {
     const s = loadSound();
     setBest(b);
     setSoundOn(s);
+    setPlayerName(loadName());
     g.current = makeGame(b, s);
+    fetchBoard();
     const onVis = () => {
       const game = g.current;
       if (document.hidden && game.running && !game.paused && !game.gameOver) doPause();
@@ -59,6 +69,43 @@ export default function Home() {
     return () => document.removeEventListener("visibilitychange", onVis);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function fetchBoard() {
+    try {
+      const res = await fetch("/api/scores", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not load scoreboard");
+      setBoard({ scores: data.scores || [], total: data.total || 0, error: null, loading: false });
+    } catch (err) {
+      setBoard(b => ({ ...b, error: err.message || "Scoreboard unavailable", loading: false }));
+    }
+  }
+
+  async function submitScore() {
+    const game = g.current;
+    const name = playerName.trim().slice(0, 20);
+    if (!name) { setSubmitMsg("Add a name to save your score."); return; }
+    if (!game || game.score < 0) return;
+    setSubmitting(true);
+    setSubmitMsg("");
+    try {
+      const res = await fetch("/api/scores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, score: game.score }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save score");
+      saveName(name);
+      setSubmitted(true);
+      setSubmitMsg("Saved to the global board.");
+      fetchBoard();
+    } catch (err) {
+      setSubmitMsg(err.message || "Could not save score");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function makeGame(b, sOn) {
     const mid = Math.floor(GRID / 2);
@@ -181,6 +228,8 @@ export default function Home() {
     game.gameOver = false;
     setRunning(true);
     setPaused(false);
+    setSubmitted(false);
+    setSubmitMsg("");
     setOverlay(o => ({ ...o, show: false }));
     syncHud(game);
     beep(330, 0.06, "sine", 0.04);
@@ -207,6 +256,8 @@ export default function Home() {
     game.shake = 8;
     setRunning(false);
     setPaused(false);
+    setSubmitted(false);
+    setSubmitMsg("");
     const isNewBest = game.score > 0 && game.score === game.best;
     setOverlay({ show: true, eyebrow: "GAME OVER", title: game.score >= 20 ? "So close." : "Ouch.", msg: pickOverMsg(game.score), score: game.score, newBest: isNewBest, btn: "Play again" });
     beep(110, 0.18, "sawtooth", 0.05);
@@ -498,6 +549,8 @@ export default function Home() {
     return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
   }, []);
 
+  const canSubmit = overlay.show && overlay.score !== null && !submitted;
+
   function onSoundToggle() {
     const next = !soundOn;
     setSoundOn(next);
@@ -574,6 +627,13 @@ export default function Home() {
                       {overlay.newBest && <span className="overlay-new-best">NEW BEST!</span>}
                     </div>
                   )}
+                  {canSubmit && (
+                    <div className="submit-row">
+                      <input className="name-input" value={playerName} onChange={(e) => setPlayerName(e.target.value.slice(0,20))} placeholder="Your name" maxLength={20} />
+                      <button className="btn-secondary btn-save" onClick={submitScore} disabled={submitting}>{submitting ? "Saving..." : "Save score"}</button>
+                    </div>
+                  )}
+                  {submitMsg && <p className="submit-msg">{submitMsg}</p>}
                   <button className="btn-primary" onClick={handleAction}>
                     <span>{overlay.btn}</span>
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -627,6 +687,26 @@ export default function Home() {
                 <li>Dodge the red spikes &mdash; they hurt</li>
                 <li>Don&apos;t bite yourself</li>
               </ul>
+            </div>
+            <div className="info-card">
+              <div className="board-head">
+                <p className="info-label" style={{marginBottom:0}}>GLOBAL SCOREBOARD</p>
+                <span className="board-total">{board.total} plays</span>
+              </div>
+              {board.loading && <p className="board-note">Loading scores...</p>}
+              {!board.loading && board.error && <p className="board-note board-note-error">{board.error}</p>}
+              {!board.loading && !board.error && board.scores.length === 0 && <p className="board-note">No scores yet. Be the first.</p>}
+              {!board.loading && !board.error && board.scores.length > 0 && (
+                <ol className="score-list">
+                  {board.scores.map((s, i) => (
+                    <li key={i} className="score-row">
+                      <span className="score-rank">{i + 1}</span>
+                      <span className="score-name">{s.name}</span>
+                      <span className="score-val">{s.score}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
             </div>
             <div className="info-card info-card-muted">
               <p className="info-label">THE DEAL</p>
