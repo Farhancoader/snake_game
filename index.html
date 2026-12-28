@@ -1,0 +1,148 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="VIPER — a slick, modern Snake game. Play in your browser.">
+  <title>VIPER — Snake Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page-bg" aria-hidden="true">
+    <span class="glow glow-a"></span>
+    <span class="glow glow-b"></span>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" width="28" height="28">
+            <path d="M4 7h10a3 3 0 1 1 0 6H9a2 2 0 1 0 0 4h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="19" cy="17" r="1.5" fill="#B8FF4D"/>
+          </svg>
+        </div>
+        <div>
+          <p class="brand-name">VIPER</p>
+          <p class="brand-tag">a little snake, a lot of nerve</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" aria-pressed="true" title="Toggle sound">
+          <svg id="soundIcon" viewBox="0 0 24 24" fill="none" width="20" height="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <path d="M15 9a4 4 0 0 1 0 6"/>
+            <path d="M18.5 5.5a8 8 0 0 1 0 13"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="game-panel">
+        <div class="hud">
+          <div class="stat">
+            <span class="stat-label">SCORE</span>
+            <span class="stat-value" id="score">0</span>
+          </div>
+          <div class="stat stat-accent">
+            <span class="stat-label">BEST</span>
+            <span class="stat-value" id="best">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">SPEED</span>
+            <span class="stat-value stat-value-small" id="speed">1</span>
+          </div>
+        </div>
+
+        <div class="board-wrap">
+          <canvas id="board" width="480" height="480" aria-label="Snake game board" role="img"></canvas>
+          
+          <div class="overlay" id="overlay">
+            <div class="overlay-card">
+              <p class="overlay-eyebrow" id="overlayEyebrow">READY WHEN YOU ARE</p>
+              <h1 class="overlay-title" id="overlayTitle">VIPER</h1>
+              <p class="overlay-msg" id="overlayMsg">Eat the fruit. Don't bite yourself. Simple, until it isn't.</p>
+              <div class="overlay-score" id="overlayScore" hidden>
+                <span class="overlay-score-label">YOUR SCORE</span>
+                <span class="overlay-score-value" id="finalScore">0</span>
+                <span class="overlay-new-best" id="newBest" hidden>NEW BEST!</span>
+              </div>
+              <button class="btn-primary" id="playBtn">
+                <span id="playBtnText">Play</span>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </button>
+              <p class="overlay-hint desktop-hint">Arrow keys or WASD to move &middot; Space to pause</p>
+              <p class="overlay-hint mobile-hint">Use the pad below &middot; Tap pause anytime</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <button class="btn-secondary" id="pauseBtn" disabled>
+            <svg id="pauseIcon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="3" height="16" rx="1"/><rect x="15" y="4" width="3" height="16" rx="1"/></svg>
+            <span id="pauseBtnText">Pause</span>
+          </button>
+          <button class="btn-secondary btn-ghost" id="restartBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Restart</span>
+          </button>
+        </div>
+
+        <div class="touch-controls" id="touchControls" aria-label="Touch controls">
+          <div class="dpad">
+            <button class="dpad-btn dpad-up" data-dir="up" aria-label="Move up">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <button class="dpad-btn dpad-left" data-dir="left" aria-label="Move left">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button class="dpad-btn dpad-center" id="dpadAction" aria-label="Pause or play">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="3" height="14" rx="1"/><rect x="15" y="5" width="3" height="14" rx="1"/></svg>
+            </button>
+            <button class="dpad-btn dpad-right" data-dir="right" aria-label="Move right">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="dpad-btn dpad-down" data-dir="down" aria-label="Move down">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="info-card">
+          <p class="info-label">HOW TO PLAY</p>
+          <ul class="info-list">
+            <li><span class="keycap">← ↑ → ↓</span> or <span class="keycap">WASD</span> to steer</li>
+            <li><span class="keycap">Space</span> to pause / resume</li>
+            <li>Eat the glowing fruit to grow</li>
+            <li>Don't hit the walls or yourself</li>
+          </ul>
+        </div>
+        <div class="info-card info-card-muted">
+          <p class="info-label">THE DEAL</p>
+          <p class="info-text">Every bite makes you longer. Every level makes you faster. How long can you keep it together?</p>
+          <div class="level-pips" aria-label="Speed levels">
+            <span class="pip active" id="pip1"></span>
+            <span class="pip" id="pip2"></span>
+            <span class="pip" id="pip3"></span>
+            <span class="pip" id="pip4"></span>
+            <span class="pip" id="pip5"></span>
+          </div>
+          <p class="info-small">speed climbs as you score</p>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <p>Built for the fun of it. <span class="footer-dot" aria-hidden="true"></span> <span class="footer-muted">Your best score stays on this device.</span></p>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
