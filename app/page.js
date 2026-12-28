@@ -47,18 +47,25 @@ export default function Home() {
   const [running, setRunning] = useState(false);
   const [scorePop, setScorePop] = useState(false);
   const [playerName, setPlayerName] = useState("");
+  const nameRef = useRef("");
+  const [loginInput, setLoginInput] = useState("");
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginMsg, setLoginMsg] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
   const [board, setBoard] = useState({ scores: [], total: 0, error: null, loading: true });
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const [submitMsg, setSubmitMsg] = useState("");
 
   // init once
   useEffect(() => {
     const b = loadBest();
     const s = loadSound();
+    const n = loadName();
     setBest(b);
     setSoundOn(s);
-    setPlayerName(loadName());
+    setPlayerName(n);
+    nameRef.current = n;
+    setLoginInput(n);
+    setLoginOpen(!n);
     g.current = makeGame(b, s);
     fetchBoard();
     const onVis = () => {
@@ -81,29 +88,46 @@ export default function Home() {
     }
   }
 
-  async function submitScore() {
-    const game = g.current;
-    const name = playerName.trim().slice(0, 20);
-    if (!name) { setSubmitMsg("Add a name to save your score."); return; }
-    if (!game || game.score < 0) return;
-    setSubmitting(true);
-    setSubmitMsg("");
+  async function postScore(name, score) {
+    const res = await fetch("/api/scores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, score }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save score");
+    return data;
+  }
+
+  async function loginUser() {
+    const name = loginInput.trim().replace(/\s+/g, " ").slice(0, 20);
+    setLoginBusy(true);
+    setLoginMsg("");
     try {
-      const res = await fetch("/api/scores", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, score: game.score }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not save score");
+      const data = await postScore(name, 0);
       saveName(name);
-      setSubmitted(true);
-      setSubmitMsg("Saved to the global board.");
+      setPlayerName(name);
+      nameRef.current = name;
+      setLoginOpen(false);
+      setLoginMsg("");
+      if (data.best > 0) setSubmitMsg(`Logged in as ${name} — your best is ${data.best}.`);
+      fetchBoard();
+    } catch (err) {
+      setLoginMsg(err.message || "Could not log in");
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  async function submitScore(score) {
+    const name = nameRef.current;
+    if (!name) { setSubmitMsg("Log in with a username to save your score."); setLoginOpen(true); return; }
+    try {
+      const data = await postScore(name, score);
+      setSubmitMsg(data.newBest ? `New personal best: ${data.best}!` : `Score saved — best stays ${data.best}.`);
       fetchBoard();
     } catch (err) {
       setSubmitMsg(err.message || "Could not save score");
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -228,7 +252,6 @@ export default function Home() {
     game.gameOver = false;
     setRunning(true);
     setPaused(false);
-    setSubmitted(false);
     setSubmitMsg("");
     setOverlay(o => ({ ...o, show: false }));
     syncHud(game);
@@ -256,10 +279,10 @@ export default function Home() {
     game.shake = 8;
     setRunning(false);
     setPaused(false);
-    setSubmitted(false);
     setSubmitMsg("");
     const isNewBest = game.score > 0 && game.score === game.best;
     setOverlay({ show: true, eyebrow: "GAME OVER", title: game.score >= 20 ? "So close." : "Ouch.", msg: pickOverMsg(game.score), score: game.score, newBest: isNewBest, btn: "Play again" });
+    submitScore(game.score);
     beep(110, 0.18, "sawtooth", 0.05);
     setTimeout(() => beep(80, 0.22, "sawtooth", 0.04), 80);
   }
@@ -551,8 +574,6 @@ export default function Home() {
     return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
   }, []);
 
-  const canSubmit = overlay.show && overlay.score !== null && !submitted;
-
   function onSoundToggle() {
     const next = !soundOn;
     setSoundOn(next);
@@ -629,13 +650,7 @@ export default function Home() {
                       {overlay.newBest && <span className="overlay-new-best">NEW BEST!</span>}
                     </div>
                   )}
-                  {canSubmit && (
-                    <div className="submit-row">
-                      <input className="name-input" value={playerName} onChange={(e) => setPlayerName(e.target.value.slice(0,20))} placeholder="Your name" maxLength={20} />
-                      <button className="btn-secondary btn-save" onClick={submitScore} disabled={submitting}>{submitting ? "Saving..." : "Save score"}</button>
-                    </div>
-                  )}
-                  {submitMsg && <p className="submit-msg">{submitMsg}</p>}
+                  {overlay.score !== null && submitMsg && <p className="submit-msg">{submitMsg}</p>}
                   <button className="btn-primary" onClick={handleAction}>
                     <span>{overlay.btn}</span>
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -680,6 +695,24 @@ export default function Home() {
 
           <aside className="side-panel">
             <div className="info-card">
+              <div className="board-head">
+                <p className="info-label" style={{marginBottom:0}}>PLAYER LOGIN</p>
+                {playerName && !loginOpen && <button className="link-btn" onClick={() => { setLoginInput(playerName); setLoginMsg(""); setLoginOpen(true); }}>Change</button>}
+              </div>
+              {playerName && !loginOpen ? (
+                <p className="board-note">Playing as <strong className="player-name">{playerName}</strong> &middot; scores save automatically.</p>
+              ) : (
+                <>
+                  <p className="board-note" style={{marginBottom:10}}>Pick a unique username. Your best score updates on the global board automatically.</p>
+                  <div className="submit-row">
+                    <input className="name-input" value={loginInput} onChange={(e) => setLoginInput(e.target.value.slice(0,20))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); loginUser(); } }} placeholder="Your username" maxLength={20} autoComplete="username" />
+                    <button className="btn-secondary btn-save" onClick={loginUser} disabled={loginBusy}>{loginBusy ? "..." : "Log in"}</button>
+                  </div>
+                  {loginMsg && <p className="submit-msg" style={{marginBottom:0}}>{loginMsg}</p>}
+                </>
+              )}
+            </div>
+            <div className="info-card">
               <p className="info-label">HOW TO PLAY</p>
               <ul className="info-list">
                 <li><span className="keycap">&larr; &uarr; &rarr; &darr;</span> or <span className="keycap">WASD</span> to steer</li>
@@ -693,7 +726,7 @@ export default function Home() {
             <div className="info-card">
               <div className="board-head">
                 <p className="info-label" style={{marginBottom:0}}>GLOBAL SCOREBOARD</p>
-                <span className="board-total">{board.total} plays</span>
+                <span className="board-total">{board.total} players</span>
               </div>
               {board.loading && <p className="board-note">Loading scores...</p>}
               {!board.loading && board.error && <p className="board-note board-note-error">{board.error}</p>}

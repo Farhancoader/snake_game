@@ -317,3 +317,7 @@ p, h1, h2, h3 { margin: 0; }
 .score-name { color: #DCE4DF; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .score-val { font-family: var(--mono); font-weight: 600; color: var(--lime); font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .submit-row { flex-direction: column; } .btn-save { width:100%; justify-content:center; } }
+
+.link-btn { background:none; border:none; padding:0; color: var(--lime); font: inherit; font-size: 0.72rem; cursor:pointer; }
+.link-btn:hover { text-decoration: underline; }
+.player-name { color: var(--lime); font-weight: 600; }
