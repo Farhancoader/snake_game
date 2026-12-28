@@ -26,16 +26,18 @@
   const pips = [1,2,3,4,5].map(n => document.getElementById('pip' + n));
 
   // --- Config ---
-  const GRID = 24;
-  const CELL = canvas.width / GRID; // 20
+  const GRID = 16;
+  const CELL = canvas.width / GRID; // 30
   const BEST_KEY = 'viper-best';
   const SOUND_KEY = 'viper-sound';
+  const MAX_SPIKES = 8;
 
   // --- State ---
   let snake;
   let dir;
   let nextDir;
   let food;
+  let spikes;
   let score;
   let best = loadBest();
   let level;
@@ -71,10 +73,11 @@
     nextDir = { x: 1, y: 0 };
     score = 0;
     level = 1;
-    stepMs = 130;
+    stepMs = 145;
     acc = 0;
     particles = [];
     popRings = [];
+    spikes = [];
     placeFood();
     syncHUD();
   }
@@ -96,6 +99,7 @@
 
   function placeFood() {
     const taken = new Set(snake.map(s => s.x + ',' + s.y));
+    spikes.forEach(s => taken.add(s.x + ',' + s.y));
     const free = [];
     for (let y = 0; y < GRID; y++) {
       for (let x = 0; x < GRID; x++) {
@@ -103,6 +107,27 @@
       }
     }
     food = free.length ? free[Math.floor(Math.random() * free.length)] : { x: 0, y: 0 };
+  }
+
+  function addSpike() {
+    if (spikes.length >= MAX_SPIKES) return;
+    const taken = new Set(snake.map(s => s.x + ',' + s.y));
+    spikes.forEach(s => taken.add(s.x + ',' + s.y));
+    if (food) taken.add(food.x + ',' + food.y);
+    // keep a small buffer around the head so a new spike never feels unfair
+    const head = snake[0];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        taken.add(((head.x + dx + GRID) % GRID) + ',' + ((head.y + dy + GRID) % GRID));
+      }
+    }
+    const free = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!taken.has(x + ',' + y)) free.push({ x, y });
+      }
+    }
+    if (free.length) spikes.push(free[Math.floor(Math.random() * free.length)]);
   }
 
   function syncHUD() {
@@ -113,10 +138,10 @@
   }
 
   function setLevel() {
-    const newLevel = Math.min(5, 1 + Math.floor(score / 5));
+    const newLevel = Math.min(5, 1 + Math.floor(score / 4));
     if (newLevel !== level) {
       level = newLevel;
-      stepMs = Math.max(72, 130 - (level - 1) * 14);
+      stepMs = Math.max(85, 145 - (level - 1) * 14);
       syncHUD();
       beep(520, 0.08, 'sine', 0.05);
     }
@@ -257,7 +282,7 @@
   function showStart() {
     overlayEyebrow.textContent = 'READY WHEN YOU ARE';
     overlayTitle.textContent = 'VIPER';
-    overlayMsg.textContent = "Eat the fruit. Don't bite yourself. Simple, until it isn't.";
+    overlayMsg.textContent = "Eat the fruit, dodge the spikes, and use the walls to slip around. Simple, until it isn't.";
     overlayScore.hidden = true;
     newBestEl.hidden = true;
     playBtnText.textContent = 'Play';
@@ -316,6 +341,11 @@
       endGame();
       return;
     }
+    // spike hit
+    if (spikes.some(s => s.x === head.x && s.y === head.y)) {
+      endGame();
+      return;
+    }
 
     snake.unshift(head);
 
@@ -325,6 +355,7 @@
       spawnEatFX(head.x, head.y);
       beep(660, 0.07, 'sine', 0.06);
       setTimeout(() => beep(880, 0.07, 'sine', 0.04), 40);
+      addSpike();
       placeFood();
       setLevel();
       syncHUD();
@@ -399,9 +430,47 @@
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
 
+    drawSpikes();
     drawFood();
     drawSnake();
     drawFx();
+  }
+
+  function drawSpikes() {
+    spikes.forEach(s => {
+      const x = s.x * CELL;
+      const y = s.y * CELL;
+      const pad = 3;
+      const cx = x + CELL / 2;
+      const cy = y + CELL / 2;
+
+      // danger glow
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, CELL * 0.9);
+      g.addColorStop(0, 'rgba(255, 107, 107, 0.28)');
+      g.addColorStop(1, 'rgba(255, 107, 107, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, CELL, CELL);
+
+      // diamond spike
+      ctx.fillStyle = '#FF6B6B';
+      ctx.beginPath();
+      ctx.moveTo(cx, y + pad);
+      ctx.lineTo(x + CELL - pad, cy);
+      ctx.lineTo(cx, y + CELL - pad);
+      ctx.lineTo(x + pad, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      // inner mark
+      ctx.strokeStyle = 'rgba(20, 10, 10, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, y + pad + 6);
+      ctx.lineTo(cx, y + CELL - pad - 6);
+      ctx.moveTo(x + pad + 6, cy);
+      ctx.lineTo(x + CELL - pad - 6, cy);
+      ctx.stroke();
+    });
   }
 
   function drawFood() {
