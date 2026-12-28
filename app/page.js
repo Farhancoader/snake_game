@@ -517,6 +517,8 @@ export default function Home() {
   // keyboard
   useEffect(() => {
     const onKey = (e) => {
+      const el = e.target;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       if (DIRS[e.key]) { e.preventDefault(); turn(DIRS[e.key]); return; }
       if (e.key === " " || e.code === "Space") { e.preventDefault(); handleAction(); return; }
       if (e.key === "Enter") { const game = g.current; if (game && (!game.running || game.gameOver)) { e.preventDefault(); startGame(); } }
